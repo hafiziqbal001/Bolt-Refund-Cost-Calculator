@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolt Driver BER: Refund &amp; Cost Calculator</title>
+<meta name="claude:search" content="Calculator for a car sharing service, with a green and black steering wheel icon, and three tabs: Daily rental refund, Package refund and Pay-as-you-go cost. It takes order times, kilometres and prices, then shows the share consumed, the amount to charge and the refund or cheapest price. Light and dark theme, editable thresholds.">
+<style>
+:root{--bg:#f6f7f8;--card:#fff;--ink:#14181f;--mute:#5b6572;--line:#dfe3e8;--acc:#1c7c54;--accbg:#e3f3ea;--warn:#a45a00;--warnbg:#fff1dc;--bad:#b3261e;--badbg:#fde8e6}
+@media (prefers-color-scheme:dark){:root{--bg:#101316;--card:#181c21;--ink:#eceff3;--mute:#9aa4b0;--line:#2b323a;--acc:#4cc38a;--accbg:#173325;--warn:#f0b35c;--warnbg:#3a2a12;--bad:#ff8a80;--badbg:#3d1a18}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.head svg{flex:none;width:48px;height:48px}
+.sub{color:var(--mute);margin:0 0 16px}
+nav{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+nav button{flex:1;min-width:130px;padding:10px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+nav button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){nav button[aria-selected=true]{color:#06210f}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:3px}
+input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px}
+.hint{font-size:12px;color:var(--mute);margin-top:2px}
+h2{font-size:16px;margin:0 0 10px}
+.big{font-size:30px;font-weight:700;line-height:1.1}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.box.ok{background:var(--accbg);border-color:var(--acc)}
+.box small{display:block;color:var(--mute);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+tr.hit td{background:var(--accbg);font-weight:600}
+.note{border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px;background:var(--warnbg);color:var(--warn)}
+.err{background:var(--badbg);color:var(--bad)}
+details summary{cursor:pointer;font-weight:600}
+.foot{color:var(--mute);font-size:12px;margin-top:20px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="head">
+<svg viewBox="0 0 48 48" role="img" aria-label="Steering wheel icon"><rect width="48" height="48" rx="12" fill="#2ed47a"/><circle cx="24" cy="24" r="13" fill="none" stroke="#0b0f0d" stroke-width="4"/><circle cx="24" cy="24" r="4" fill="#0b0f0d"/><path d="M11 24h9M28 24h9M24 28v9" stroke="#0b0f0d" stroke-width="4" stroke-linecap="round"/></svg>
+<h1>Bolt Driver BER: Refund &amp; Cost Calculator</h1>
+</div>
+<p class="sub">Shows the numbers only. The decision to issue a refund stays with the agent.</p>
+
+<nav role="tablist">
+  <button role="tab" data-tab="daily" aria-selected="true">Daily rental</button>
+  <button role="tab" data-tab="pkg" aria-selected="false">Package</button>
+  <button role="tab" data-tab="payg" aria-selected="false">PAYG best price</button>
+</nav>
+
+<!-- DAILY -->
+<section id="tab-daily">
+  <div class="card">
+    <h2>Daily rental order</h2>
+    <div class="grid">
+      <div><label>Amount paid (EUR)</label><input id="d-paid" type="number" step="0.01" min="0"></div>
+      <div><label>Booked days</label><input id="d-days" type="number" min="1" step="1" value="1"></div>
+      <div><label>Start (date and time)</label><input id="d-start" type="datetime-local"></div>
+      <div><label>End (date and time)</label><input id="d-end" type="datetime-local"></div>
+      <div><label>Kilometres driven</label><input id="d-km" type="number" min="0" step="1"></div>
+      <div><label>Km allowed per day</label><input id="d-kmday" type="number" min="1" value="300"></div>
+    </div>
+  </div>
+  <div id="d-out"></div>
+</section>
+
+<!-- PACKAGE -->
+<section id="tab-pkg" class="hidden">
+  <div class="card">
+    <h2>Package order</h2>
+    <div class="grid">
+      <div><label>Amount paid (EUR)</label><input id="p-paid" type="number" step="0.01" min="0"></div>
+      <div><label>Package time</label><div style="display:flex;gap:6px"><input id="p-dur" type="number" min="0.5" step="0.5"><select id="p-unit" style="width:90px"><option value="h">hours</option><option value="d">days</option></select></div></div>
+      <div><label>Start (date and time)</label><input id="p-start" type="datetime-local"></div>
+      <div><label>End (date and time)</label><input id="p-end" type="datetime-local"></div>
+      <div><label>Kilometres driven</label><input id="p-km" type="number" min="0" step="1"></div>
+      <div><label>Kilometres in package</label><input id="p-kmpkg" type="number" min="1"></div>
+    </div>
+  </div>
+  <div id="p-out"></div>
+</section>
+
+<!-- PAYG -->
+<section id="tab-payg" class="hidden">
+  <div class="card">
+    <h2>Trip</h2>
+    <div class="grid">
+      <div><label>Start</label><input id="g-start" type="datetime-local"></div>
+      <div><label>End</label><input id="g-end" type="datetime-local"></div>
+      <div><label>Kilometres driven</label><input id="g-km" type="number" min="0" step="1"></div>
+      <div><label>Amount charged so far (EUR)</label><input id="g-paid" type="number" step="0.01" min="0"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Rates for this model and season (EUR)</h2>
+    <div class="grid">
+      <div><label>Per minute</label><input id="g-min" type="number" step="0.001" min="0"></div>
+      <div><label>Per hour</label><input id="g-hour" type="number" step="0.01" min="0"></div>
+      <div><label>Per 24 hours</label><input id="g-day" type="number" step="0.01" min="0"></div>
+      <div><label>Per km</label><input id="g-kmrate" type="number" step="0.001" min="0"></div>
+    </div>
+    <div class="hint">Leave a rate empty if that option does not exist for this model.</div>
+  </div>
+  <div id="g-out"></div>
+</section>
+
+<details class="card" id="settings">
+  <summary>Charging bands (edit if policy changes)</summary>
+  <p class="hint">Consumption is the higher of time used and km used, as a share of the booking.</p>
+  <div class="grid">
+    <div><label>Not used below (%)</label><input id="s-t1" type="number" value="10"></div>
+    <div><label>Band 2 up to (%)</label><input id="s-t2" type="number" value="20"></div>
+    <div><label>Band 3 up to (%)</label><input id="s-t3" type="number" value="45"></div>
+    <div><label>Charge in band 2 (%)</label><input id="s-c2" type="number" value="25"></div>
+    <div><label>Charge in band 3 (%)</label><input id="s-c3" type="number" value="50"></div>
+    <div><label>Charge above band 3 (%)</label><input id="s-c4" type="number" value="100"></div>
+    <div><label>Daily: full day once this much of a day has passed (%)</label><input id="s-day" type="number" value="25"></div>
+  </div>
+</details>
+
+<p class="foot">Estimate for agents, not a binding invoice. Fuel, parking, fines and penalties are not included.</p>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var eur = function(x){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(x)};
+  var r2 = function(x){return Math.round((x+Number.EPSILON)*100)/100};
+  var num = function(id){var v=$(id).value;return v===''?null:parseFloat(v)};
+  var dt = function(id){var v=$(id).value;return v?new Date(v):null};
+  var pct = function(x){return (Math.round(x*10)/10)+'%'};
+  var dur = function(ms){var m=Math.round(ms/60000),d=Math.floor(m/1440),h=Math.floor(m%1440/60),mm=m%60;return (d?d+' d ':'')+h+' h '+mm+' min'};
+
+  function cfg(){return{t1:num('s-t1'),t2:num('s-t2'),t3:num('s-t3'),c2:num('s-c2'),c3:num('s-c3'),c4:num('s-c4'),day:num('s-day')}}
+  function band(u,c){
+    if(u<c.t1) return {i:0,charge:0,label:'Not used'};
+    if(u<=c.t2) return {i:1,charge:c.c2,label:c.t1+' to '+c.t2+'%'};
+    if(u<=c.t3) return {i:2,charge:c.c3,label:'above '+c.t2+' to '+c.t3+'%'};
+    return {i:3,charge:c.c4,label:'above '+c.t3+'%'};
+  }
+  function bandTable(c,hit){
+    var rows=[['Below '+c.t1+'%','0% (counts as not used)'],[c.t1+' to '+c.t2+'%',c.c2+'% charged'],['above '+c.t2+' to '+c.t3+'%',c.c3+'% charged'],['above '+c.t3+'%',c.c4+'% charged']];
+    return '<table><tr><th>Consumption</th><th>Result</th></tr>'+rows.map(function(r,i){return '<tr'+(i===hit?' class="hit"':'')+'><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'}).join('')+'</table>';
+  }
+  function note(t,e){return '<div class="note'+(e?' err':'')+'">'+t+'</div>'}
+  function box(l,v,ok){return '<div class="box'+(ok?' ok':'')+'"><small>'+l+'</small><div class="big">'+v+'</div></div>'}
+
+  function refundCalc(p,out,daily){
+    var paid=num(p+'-paid'),s=dt(p+'-start'),a=dt(p+'-end'),km=num(p+'-km');
+    var el=$(out);
+    var bookedVal=daily?num('d-days'):num('p-dur');
+    if(paid===null||!s||!a||km===null||!bookedVal){el.innerHTML=note(daily?'Fill in amount, booked days, start, end and kilometres.':'Fill in amount, package time, start, end and kilometres.');return}
+    if(a<=s){el.innerHTML=note('End must be after the start.',1);return}
+    var c=cfg(),used=a-s,warn='';
+    var booked=daily?bookedVal*86400000:bookedVal*($('p-unit').value==='d'?86400000:3600000);
+    var allow,days=null;
+    if(daily){
+      days=Math.max(1,Math.ceil(bookedVal-1e-9));
+      allow=days*num('d-kmday');
+    }else{
+      allow=num('p-kmpkg');
+      if(!allow){el.innerHTML=note('Enter the kilometres included in the package.');return}
+    }
+    var timePct=used/booked*100,kmPct=Math.ceil(km)/allow*100;
+    var usage=Math.max(timePct,kmPct),driver=timePct>=kmPct?'time':'kilometres';
+    if(daily){
+      var perDay=num('d-kmday');
+      var timeDays=used/86400000,kmDays=Math.ceil(km)/perDay;
+      var useDays=Math.max(timeDays,kmDays),dDriver=timeDays>=kmDays?'time':'kilometres';
+      var full=Math.floor(useDays+1e-9),frac=Math.max(0,useDays-full);
+      var fracPct=frac*100,partial,pLabel;
+      if(fracPct>=c.day){partial=1;pLabel='passed '+c.day+'% of a day, so a full day'}
+      else{var pb=band(fracPct,c);partial=pb.charge/100;pLabel=pb.i===0?'under '+c.t1+'%, not charged':pb.charge+'% of a day'}
+      var cDays=Math.min(days,full+partial);
+      var cPct=cDays/days*100,chg=r2(paid*cPct/100),ref=r2(paid-chg);
+      var h='<div class="res">'+box('Days charged',(Math.round(cDays*100)/100)+' of '+days)+box('Charge',pct(cPct)+' = '+eur(chg))+box('Refund amount',eur(ref),ref>0)+'</div>';
+      h+='<div class="card"><table>'
+        +'<tr><td>Time used</td><td>'+dur(used)+' = '+(Math.round(timeDays*100)/100)+' day(s)</td></tr>'
+        +'<tr><td>Km used</td><td>'+Math.ceil(km)+' km at '+perDay+' km/day = '+(Math.round(kmDays*100)/100)+' day(s) (allowance '+allow+' km for the whole booking)</td></tr>'
+        +'<tr><td>Deciding factor</td><td>'+dDriver+': '+(Math.round(useDays*100)/100)+' day(s)</td></tr>'
+        +'<tr><td>Full days</td><td>'+full+'</td></tr>'
+        +'<tr><td>Part of the next day</td><td>'+pct(fracPct)+': '+pLabel+'</td></tr>'
+        +'<tr class="hit"><td>Days charged</td><td>'+(Math.round(cDays*100)/100)+' of '+days+' booked</td></tr></table></div>';
+      h+=note('Each full day used is charged in full. The last part-day follows the bands: under '+c.t1+'% free, up to '+c.t2+'% pays '+c.c2+'%, up to '+c.day+'% pays '+c.c3+'%, and from '+c.day+'% a full day.');
+      if(used>booked)h+=note('The trip is longer than the booked time. Possible overtime charges are not included.');
+      if(kmDays>days)h+=note('Kilometres exceed the allowance. Extra-km charges are not included.');
+      el.innerHTML=h;return;
+    }
+    var usage=Math.max(timePct,kmPct),driver=timePct>=kmPct?'time':'kilometres';
+    var b=band(usage,c),chargePct=b.charge,dayInfo='';
+    var charged=r2(paid*chargePct/100),refund=r2(paid-charged);
+    var html='<div class="res">'+box('Consumed',pct(usage))+box('Charge',pct(chargePct)+' = '+eur(charged))+box('Refund amount',eur(refund),refund>0)+'</div>';
+    html+='<div class="card"><table>'
+      +'<tr><td>Time used</td><td>'+dur(used)+' of '+dur(booked)+' = '+pct(timePct)+'</td></tr>'
+      +'<tr><td>Km used</td><td>'+Math.ceil(km)+' of '+allow+' = '+pct(kmPct)+'</td></tr>'
+      +'<tr><td>Deciding factor</td><td>'+driver+' ('+pct(usage)+')</td></tr>'
+      +dayInfo+'</table></div>';
+    html+='<div class="card"><h2>Band that applies</h2>'+bandTable(c,b.i)+'</div>';
+    if(warn)html+=note(warn);
+    if(used>booked)html+=note('The trip is longer than the booked time. Possible overtime charges are not included.');
+    if(kmPct>100)html+=note('Kilometres exceed the allowance. Extra-km charges are not included.');
+    el.innerHTML=html;
+  }
+
+  // Cheapest time cost from minute, hour and 24h rates
+  function bestTime(m,rm,rh,rd){
+    var INF=Infinity,best={cost:INF},dMax=Math.ceil(m/1440);
+    for(var d=0;d<=dMax;d++){
+      if(d>0&&rd===null)break;
+      var rem=Math.max(0,m-d*1440),hMax=Math.ceil(rem/60);
+      for(var h=0;h<=hMax;h++){
+        if(h>0&&rh===null)break;
+        var mins=Math.max(0,rem-h*60);
+        if(mins>0&&rm===null)continue;
+        var cost=d*(rd||0)+h*(rh||0)+mins*(rm||0);
+        if(cost<best.cost-1e-9)best={cost:cost,d:d,h:h,m:mins};
+      }
+    }
+    return best;
+  }
+  function paygCalc(){
+    var s=dt('g-start'),e=dt('g-end'),km=num('g-km'),paid=num('g-paid');
+    var rm=num('g-min'),rh=num('g-hour'),rd=num('g-day'),rk=num('g-kmrate');
+    var el=$('g-out');
+    if(!s||!e||km===null||rk===null||(rm===null&&rh===null&&rd===null)){el.innerHTML=note('Fill in start, end, km, the km rate and at least one time rate.');return}
+    if(e<=s){el.innerHTML=note('End must be after the start.',1);return}
+    var m=Math.ceil((e-s)/60000-1e-9);
+    var bt=bestTime(m,rm,rh,rd);
+    if(!isFinite(bt.cost)){el.innerHTML=note('These rates cannot cover the trip duration.',1);return}
+    var kmKm=Math.ceil(km),kmCost=kmKm*rk,total=r2(bt.cost+kmCost);
+    var parts=[];if(bt.d)parts.push(bt.d+' × 24 h');if(bt.h)parts.push(bt.h+' × hour');if(bt.m)parts.push(bt.m+' × minute');
+    var html='<div class="res">'+box('Cheapest total',eur(total),true)+(paid!==null?box('Already charged',eur(paid))+box(paid>=total?'Refund':'Still owed',eur(Math.abs(r2(paid-total))),paid>total):'')+'</div>';
+    html+='<div class="card"><table>'
+      +'<tr><td>Trip duration</td><td>'+dur(e-s)+' ('+m+' min billed)</td></tr>'
+      +'<tr><td>Best time price</td><td>'+eur(r2(bt.cost))+' using '+(parts.join(' + ')||'nothing')+'</td></tr>'
+      +'<tr><td>Distance price</td><td>'+kmKm+' km × '+eur(rk)+' = '+eur(r2(kmCost))+'</td></tr></table></div>';
+    var alts=[];
+    if(rm!==null)alts.push(['Minutes only',m*rm]);
+    if(rh!==null)alts.push(['Hours only (rounded up)',Math.ceil(m/60)*rh]);
+    if(rd!==null)alts.push(['24 h blocks only (rounded up)',Math.ceil(m/1440)*rd]);
+    html+='<div class="card"><h2>Compared with single options (time part)</h2><table>'
+      +alts.map(function(a){return '<tr><td>'+a[0]+'</td><td>'+eur(r2(a[1]))+'</td></tr>'}).join('')
+      +'<tr class="hit"><td>Best combination</td><td>'+eur(r2(bt.cost))+'</td></tr></table></div>';
+    if(paid!==null&&paid<total)html+=note('The user was charged less than the cheapest price.');
+    el.innerHTML=html;
+  }
+
+  function run(){refundCalc('d','d-out',true);refundCalc('p','p-out',false);paygCalc()}
+  document.querySelectorAll('input,select').forEach(function(i){i.addEventListener('input',run)});
+  document.querySelectorAll('nav button').forEach(function(b){b.addEventListener('click',function(){
+    document.querySelectorAll('nav button').forEach(function(x){x.setAttribute('aria-selected',x===b)});
+    ['daily','pkg','payg'].forEach(function(t){$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab)});
+  })});
+  run();
+})();
+</script>
+</body>
+</html>
